@@ -1,0 +1,46 @@
+# Opt-in private deployment compose file for Equity Engine UI & Identity Gateway.
+# Kept separate from docker-compose.yml so normal trading deployments never expose
+# or build private investment services.
+
+services:
+  investment-frontend:
+    build:
+      context: ./investment-frontend
+      dockerfile: Dockerfile
+    expose:
+      - "80"
+    networks:
+      - investment_internal
+    restart: unless-stopped
+
+  investment-gateway:
+    build:
+      context: ./investment-gateway
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:${EQUITY_GATEWAY_PORT:-8443}:8443"
+    environment:
+      EQUITY_GATEWAY_BIND: "0.0.0.0"
+      EQUITY_GATEWAY_PORT: "8443"
+      EQUITY_OWNER_LOGIN: "${EQUITY_OWNER_LOGIN:?Set EQUITY_OWNER_LOGIN in .env.investment}"
+      EQUITY_API_TOKEN: "${EQUITY_API_TOKEN:?Set EQUITY_API_TOKEN in .env.investment}"
+      EQUITY_ALLOWED_HOSTS: "${EQUITY_ALLOWED_HOSTS:?Set EQUITY_ALLOWED_HOSTS in .env.investment}"
+      EQUITY_IDENTITY_HEADER: "${EQUITY_IDENTITY_HEADER:-Tailscale-User-Login}"
+      EQUITY_REQUIRE_HTTPS_ORIGIN: "${EQUITY_REQUIRE_HTTPS_ORIGIN:-true}"
+      EQUITY_FRONTEND_URL: "http://investment-frontend:80"
+      EQUITY_BACKEND_URL: "${EQUITY_BACKEND_URL:-http://host.docker.internal:5000}"
+      EQUITY_MAX_UPLOAD_BYTES: "${EQUITY_MAX_UPLOAD_BYTES:-4194304}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - investment-frontend
+    networks:
+      - investment_internal
+      - investment_egress
+    restart: unless-stopped
+
+networks:
+  investment_internal:
+    internal: true
+  investment_egress:
+    driver: bridge
